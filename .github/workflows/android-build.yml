@@ -1,0 +1,47 @@
+name: Build Portable LCE Android
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build python3-pip pkg-config
+          pip3 install meson
+
+      - name: Create Android arm64 cross-file
+        run: |
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cat <<EOF > android-arm64.txt
+          [binaries]
+          c = '$NDK_BIN/aarch64-linux-android21-clang'
+          cpp = '$NDK_BIN/aarch64-linux-android21-clang++'
+          ar = '$NDK_BIN/llvm-ar'
+          nm = '$NDK_BIN/llvm-nm'
+          strip = '$NDK_BIN/llvm-strip'
+          pkg-config = 'pkg-config'
+
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'aarch64'
+          endian = 'little'
+          EOF
+
+      - name: Configure and compile with Meson
+        run: |
+          meson setup build --cross-file android-arm64.txt
+          meson compile -C build
+
+      - name: Upload compiled libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: portable-lce-android-so
+          path: build/**/*.so
